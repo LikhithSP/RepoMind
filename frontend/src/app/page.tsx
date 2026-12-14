@@ -1,10 +1,23 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Terminal, GitBranch, RefreshCw, Layers, PlusCircle, Plus, ArrowRight, ShieldCheck, Sparkles, Database, Sun, Moon, PanelLeft, PanelLeftClose } from 'lucide-react';
-import { ChatMessage, SourceChunk, TraceInfo, ChatSession } from '../lib/types';
+import { MotionConfig, motion } from 'motion/react';
+import {
+  Terminal,
+  Sun,
+  Moon,
+  PanelLeft,
+  FolderGit2,
+  SquarePen,
+  Github,
+  ChevronDown,
+} from 'lucide-react';
+import { ChatMessage, ChatSession, AgentStep } from '../lib/types';
 import { MessageBubble } from '../components/MessageBubble';
-import { ModelSelector } from '../components/ModelSelector';
+import { MessageScroller } from '../components/MessageScroller';
+import { PromptInput, ScopeFilter } from '../components/PromptInput';
+import { HeroCluster } from '../components/HeroCluster';
+import { ExampleChips } from '../components/ExampleChips';
 import { RepoIngestModal } from '../components/RepoIngestModal';
 import { Sidebar } from '../components/Sidebar';
 
@@ -12,23 +25,30 @@ export default function Home() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
   const [provider, setProvider] = useState('groq');
   const [model, setModel] = useState('qwen/qwen3.8-27b');
+  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('mixed');
   const [repoName, setRepoName] = useState<string | null>(null);
   const [commitSha, setCommitSha] = useState<string | null>(null);
   const [indexedPoints, setIndexedPoints] = useState<number | null>(null);
   const [isIngestOpen, setIsIngestOpen] = useState(false);
   const [hasEnvGroqKey, setHasEnvGroqKey] = useState(false);
   const [userApiKey, setUserApiKey] = useState('');
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Check backend health and .env GROQ key status on load
+  // Check backend health, .env GROQ key status, and active indexed repo on load
   useEffect(() => {
     fetch('http://localhost:8000/health')
       .then((res) => res.json())
       .then((data) => {
         if (data.has_groq_key) {
           setHasEnvGroqKey(true);
+        }
+        if (data.repo_name && data.indexed_points > 0) {
+          setRepoName((prev) => prev || data.repo_name);
+          setCommitSha((prev) => prev || data.commit_sha || null);
+          setIndexedPoints((prev) => (prev !== null ? prev : data.indexed_points));
         }
       })
       .catch(() => {});
@@ -95,11 +115,11 @@ export default function Home() {
     handleNewChat();
   };
 
-  // Initialize theme from localStorage or system preference
+  // Initialize theme from localStorage or default to light studio theme
   useEffect(() => {
     try {
       const savedTheme = localStorage.getItem('repomind_theme') as 'dark' | 'light' | null;
-      const initial = savedTheme || 'dark';
+      const initial = savedTheme || 'light';
       setTheme(initial);
       document.documentElement.setAttribute('data-theme', initial);
     } catch (_) {}
@@ -126,16 +146,6 @@ export default function Home() {
     } catch (_) {}
   };
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
-
   // Load custom repository chosen by the user from localStorage
   useEffect(() => {
     try {
@@ -148,6 +158,13 @@ export default function Home() {
       }
     } catch (_) {}
   }, []);
+
+  const handleStopStreaming = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  };
 
   const handleSubmit = async (queryText?: string) => {
     const query = (queryText || input).trim();
@@ -169,21 +186,27 @@ export default function Home() {
       id: assistantPlaceholderId,
       role: 'assistant',
       content: '',
+      agentSteps: [],
       isStreaming: true,
     };
 
     setMessages((prev) => [...prev, userMessage, assistantMessage]);
-    setInput('');
+    if (!queryText) setInput('');
     setIsStreaming(true);
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     try {
       const response = await fetch('http://localhost:8000/query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           query,
           provider,
           model,
+          filter_type: scopeFilter === 'mixed' ? undefined : scopeFilter,
           top_k: 5,
           api_key: userApiKey || undefined,
         }),
@@ -222,7 +245,36 @@ export default function Home() {
             }
           }
 
-          if (eventType === 'token' && eventData) {
+          if (eventType === 'agent_step' && eventData) {
+            try {
+              const step: AgentStep = JSON.parse(eventData);
+              setMessages((prev) =>
+                prev.map((msg) => {
+                  if (msg.id !== assistantPlaceholderId) return msg;
+                  const existing = msg.agentSteps || [];
+                  const idx = existing.findIndex((s) => s.id === step.id);
+                  const nextSteps =
+                    idx >= 0
+                      ? existing.map((s, i) => (i === idx ? step : s))
+                      : [...existing, step];
+                  return { ...msg, agentSteps: nextSteps, isStreaming: true };
+                })
+              );
+            } catch (_) {}
+          } else if (eventType === 'status' && eventData) {
+            try {
+              const parsed = JSON.parse(eventData);
+              if (parsed.sources) {
+                setMessages((prev) =>
+                  prev.map((msg) =>
+                    msg.id === assistantPlaceholderId
+                      ? { ...msg, sources: parsed.sources }
+                      : msg
+                  )
+                );
+              }
+            } catch (_) {}
+          } else if (eventType === 'token' && eventData) {
             try {
               const parsed = JSON.parse(eventData);
               const tokenText = parsed.token || '';
@@ -234,7 +286,7 @@ export default function Home() {
                     : msg
                 )
               );
-            } catch (e) {}
+            } catch (_) {}
           } else if (eventType === 'done' && eventData) {
             try {
               const parsed = JSON.parse(eventData);
@@ -244,14 +296,14 @@ export default function Home() {
                     ? {
                         ...msg,
                         content: parsed.answer || accumulatedContent,
-                        sources: parsed.sources || [],
+                        sources: parsed.sources || msg.sources || [],
                         trace: parsed.trace,
                         isStreaming: false,
                       }
                     : msg
                 )
               );
-            } catch (e) {}
+            } catch (_) {}
           }
         }
       }
@@ -264,11 +316,10 @@ export default function Home() {
             : msg
         );
 
-        // Update or create session
         const now = Date.now();
         const firstUserMsg = finalized.find((m) => m.role === 'user');
         const sessionTitle = firstUserMsg ? firstUserMsg.content.slice(0, 42) + (firstUserMsg.content.length > 42 ? '...' : '') : 'New Session';
-        
+
         let targetId = currentSessionId;
         if (!targetId) {
           targetId = `session_${now}`;
@@ -310,27 +361,45 @@ export default function Home() {
         return finalized;
       });
     } catch (err) {
+      const isAbort = (err as Error).name === 'AbortError';
       setMessages((prev) =>
         prev.map((msg) =>
           msg.id === assistantPlaceholderId
             ? {
                 ...msg,
-                content: `Error communicating with CodeRAG backend: ${(err as Error).message}. Ensure \`uvicorn coderag.api:app\` is running on port 8000.`,
+                content: isAbort
+                  ? msg.content
+                  : `Error communicating with CodeRAG backend: ${(err as Error).message}. Ensure \`uvicorn coderag.api:app\` is running on port 8000.`,
                 isStreaming: false,
+                aborted: isAbort,
               }
             : msg
         )
       );
     } finally {
+      abortControllerRef.current = null;
       setIsStreaming(false);
+    }
+  };
+
+  const handleRegenerate = (assistantMsgId: string) => {
+    if (isStreaming) return;
+    const idx = messages.findIndex((m) => m.id === assistantMsgId);
+    if (idx <= 0) return;
+    for (let i = idx - 1; i >= 0; i--) {
+      if (messages[i].role === 'user') {
+        handleSubmit(messages[i].content);
+        break;
+      }
     }
   };
 
   const hasStartedChat = messages.length > 0;
 
   return (
+    <MotionConfig reducedMotion="user">
     <div style={{ display: 'flex', height: '100vh', width: '100vw', overflow: 'hidden' }}>
-      {/* ChatGPT / Gemini style Collapsible History Sidebar */}
+      {/* Frosted Studio Sidebar */}
       <Sidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -338,554 +407,343 @@ export default function Home() {
         currentSessionId={currentSessionId}
         onSelectSession={handleSelectSession}
         onNewChat={handleNewChat}
+        onOpenIngest={() => setIsIngestOpen(true)}
         onDeleteSession={handleDeleteSession}
         onClearAll={handleClearAllSessions}
+        repoName={repoName}
+        indexedPoints={indexedPoints}
       />
 
-      {/* Main Content Area */}
-      <div 
-        className={hasStartedChat ? "ambient-bg chat-active" : "ambient-bg"} 
+      {/* Main Content Column */}
+      <div
+        className={hasStartedChat ? "ambient-bg chat-active" : "ambient-bg"}
         style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', minWidth: 0 }}
       >
-        {/* Top Navbar */}
-        <header className="glass-panel" style={{
+        {/* Airy Minimal Top Header */}
+        <header style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '10px 20px',
-          borderBottom: '1px solid var(--border-color)',
+          height: '52px',
+          padding: '0 22px',
+          background: 'var(--bg-main)',
+          flexShrink: 0,
           zIndex: 10,
         }}>
-          {/* Brand & Sidebar Toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              title={isSidebarOpen ? "Collapse sidebar" : "Open sidebar"}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '32px',
-                height: '32px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--text-secondary)',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = 'var(--accent-cyan)';
-                e.currentTarget.style.borderColor = 'var(--border-focus)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = 'var(--text-secondary)';
-                e.currentTarget.style.borderColor = 'var(--border-color)';
-              }}
-            >
-              {isSidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeft size={16} />}
-            </button>
-
-            <div style={{
-              width: '28px',
-              height: '28px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--accent-cyan-subtle)',
-              border: '1px solid var(--accent-cyan)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--accent-cyan)',
-              boxShadow: '0 0 12px var(--accent-cyan-glow)',
-            }}>
-              <Terminal size={15} strokeWidth={2.5} />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontWeight: 700, fontSize: '14.5px', letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
-                RepoMind
-              </span>
-              <span style={{
-                fontSize: '10.5px',
-                fontWeight: 500,
-                background: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--text-muted)',
-                padding: '1px 6px',
-                borderRadius: '4px',
-                fontFamily: 'var(--font-mono)',
-              }}>
-                v0.1
-              </span>
-            </div>
-          </div>
-
-        {/* Action Controls & Active Repo Pill */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {/* Active Repo Badge / Select Repo Button */}
-          {repoName ? (
-            <>
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '4px 10px',
-              background: 'rgba(255, 255, 255, 0.02)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 'var(--radius-sm)',
-              fontSize: '12px',
-            }}>
-              <GitBranch size={13} color="var(--accent-emerald)" />
-              <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{repoName}</span>
-              {commitSha && (
-                <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', fontSize: '11px' }}>
-                  @{commitSha}
-                </span>
-              )}
-              {indexedPoints !== null && (
-                <span style={{
-                  fontSize: '10px',
-                  background: 'rgba(16, 185, 129, 0.1)',
-                  border: '1px solid rgba(16, 185, 129, 0.25)',
-                  color: 'var(--accent-emerald)',
-                  padding: '1px 6px',
-                  borderRadius: '99px',
-                  fontFamily: 'var(--font-mono)',
-                  fontWeight: 600,
-                }}>
-                  {indexedPoints} chunks
-                </span>
-              )}
-            </div>
-
-            {/* Ingest New Repo Button */}
-            <button
-              onClick={() => setIsIngestOpen(true)}
-              title="Ingest a new GitHub repository"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '4px 10px',
-                background: 'rgba(56, 189, 248, 0.08)',
-                border: '1px solid var(--accent-cyan-subtle)',
-                borderRadius: 'var(--radius-sm)',
-                fontSize: '12px',
-                color: 'var(--accent-cyan)',
-                cursor: 'pointer',
-                fontWeight: 500,
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(56, 189, 248, 0.15)';
-                e.currentTarget.style.borderColor = 'var(--border-focus)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgba(56, 189, 248, 0.08)';
-                e.currentTarget.style.borderColor = 'var(--accent-cyan-subtle)';
-              }}
-            >
-              <Plus size={13} strokeWidth={2.5} />
-              <span>Ingest Repo</span>
-            </button>
-            </>
-          ) : (
-            <button
-              onClick={() => setIsIngestOpen(true)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '4px 10px',
-                background: 'rgba(56, 189, 248, 0.08)',
-                border: '1px solid var(--accent-cyan-subtle)',
-                borderRadius: 'var(--radius-sm)',
-                fontSize: '12px',
-                color: 'var(--accent-cyan)',
-                cursor: 'pointer',
-                fontWeight: 500,
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <GitBranch size={13} color="var(--accent-cyan)" />
-              <span>Ingest Repository</span>
-            </button>
-          )}
-
-          {/* New Chat Button (shown only when sidebar is closed to avoid duplicate) */}
-          {hasStartedChat && !isSidebarOpen && (
-            <button
-              onClick={handleNewChat}
-              title="Start a new chat session"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--text-secondary)',
-                borderRadius: 'var(--radius-sm)',
-                padding: '5px 9px',
-                fontSize: '12px',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = 'var(--text-primary)';
-                e.currentTarget.style.borderColor = 'var(--border-focus)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = 'var(--text-secondary)';
-                e.currentTarget.style.borderColor = 'var(--border-color)';
-              }}
-            >
-              <Plus size={13} strokeWidth={2.5} />
-              <span>New Chat</span>
-            </button>
-          )}
-
-          {/* Dark / Light Mode Toggle (Icon only) */}
-          <button
-            onClick={toggleTheme}
-            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-color)',
-              color: 'var(--text-secondary)',
-              borderRadius: 'var(--radius-sm)',
-              padding: '7px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            {theme === 'dark' ? <Sun size={15} color="#f59e0b" /> : <Moon size={15} color="var(--accent-cyan)" />}
-          </button>
-        </div>
-      </header>
-
-      {/* Ingest Modal */}
-      <RepoIngestModal
-        isOpen={isIngestOpen}
-        onClose={() => setIsIngestOpen(false)}
-        onSuccess={(newName, newSha, count) => {
-          setRepoName(newName);
-          setCommitSha(newSha);
-          setIndexedPoints(count);
-          setMessages([]);
-          try {
-            localStorage.setItem('coderag_custom_repo', JSON.stringify({
-              repoName: newName,
-              commitSha: newSha,
-              indexedPoints: count
-            }));
-          } catch (_) {}
-        }}
-      />
-
-      {/* Main Chat Area */}
-      <main style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
-        {messages.length === 0 ? (
-          <div style={{
-            margin: 'auto',
-            padding: '20px 24px 60px',
-            maxWidth: '740px',
-            width: '100%',
-            textAlign: 'center',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            transform: 'translateY(-20px)',
-          }}>
-            <h1 style={{
-              fontSize: '34px',
-              fontWeight: 700,
-              marginBottom: '16px',
-              letterSpacing: '-0.03em',
-              color: 'var(--text-primary)',
-            }}>
-              {repoName ? (
-                <>
-                  Ask anything about <span style={{ marginLeft: '6px', color: 'var(--accent-cyan)' }}>{repoName}</span>
-                </>
-              ) : (
-                <>
-                  Ask anything about <span style={{ marginLeft: '6px', color: 'var(--accent-cyan)' }}>your codebase</span>
-                </>
-              )}
-            </h1>
-
-            <p style={{
-              color: 'var(--text-secondary)',
-              fontSize: '15px',
-              maxWidth: '560px',
-              margin: '0 auto 84px',
-              lineHeight: 1.65,
-            }}>
-              Accurate, verified answers grounded directly in the codebase with exact file lines, function definitions, and interactive citations.
-            </p>
-
-            {/* Centered Large Search Bar on Home Page */}
-            <div className="search-container-transition" style={{ width: '100%', maxWidth: '780px' }}>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSubmit();
-                }}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+            {!isSidebarOpen && (
+              <button
+                onClick={() => setIsSidebarOpen(true)}
+                title="Open sidebar"
+                aria-label="Open sidebar"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  background: 'var(--input-bg)',
-                  border: '1px solid var(--input-border)',
-                  borderRadius: '9999px',
-                  padding: '10px 14px 10px 18px',
-                  gap: '12px',
-                  boxShadow: 'var(--input-shadow)',
-                  transition: 'border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease',
+                  justifyContent: 'center',
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '6px',
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-muted)',
+                  cursor: 'pointer',
+                  transition: 'background-color 0.12s ease, color 0.12s ease',
                 }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--accent-cyan)';
-                  e.currentTarget.style.boxShadow = '0 6px 30px -2px rgba(56, 189, 248, 0.25)';
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = 'var(--sidebar-hover)';
+                  e.currentTarget.style.color = 'var(--text-primary)';
                 }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--input-border)';
-                  e.currentTarget.style.boxShadow = 'var(--input-shadow)';
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = 'transparent';
+                  e.currentTarget.style.color = 'var(--text-muted)';
                 }}
               >
-                {/* Clean Simple '+' Ingest Action Button */}
-                <button
-                  type="button"
-                  onClick={() => setIsIngestOpen(true)}
-                  disabled={isStreaming}
-                  title="Ingest new repository (start new session)"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--text-secondary)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '6px',
-                    cursor: isStreaming ? 'not-allowed' : 'pointer',
-                    flexShrink: 0,
-                    transition: 'color 0.15s ease, transform 0.1s ease',
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.color = 'var(--text-primary)'}
-                  onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-secondary)'}
-                >
-                  <Plus size={22} strokeWidth={2.2} />
-                </button>
+                <PanelLeft size={16} />
+              </button>
+            )}
 
-                <input
-                  type="text"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder="Ask RepoMind..."
-                  disabled={isStreaming}
-                  autoFocus
-                  style={{
-                    flex: 1,
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--text-primary)',
-                    fontSize: '16px',
-                    fontWeight: 400,
-                    outline: 'none',
-                    padding: '8px 0',
-                    fontFamily: 'var(--font-sans)',
-                  }}
-                />
-                
-                {/* Embedded Model Selector with Groq API Key configuration */}
-                <ModelSelector
-                  provider={provider}
-                  model={model}
-                  compact={true}
-                  hasEnvGroqKey={hasEnvGroqKey}
-                  userApiKey={userApiKey}
-                  onApiKeyChange={(k) => setUserApiKey(k)}
-                  onChange={(p, m) => {
-                    setProvider(p);
-                    setModel(m);
-                  }}
-                  disabled={isStreaming}
-                />
-
-                <button
-                  type="submit"
-                  disabled={isStreaming || !input.trim()}
-                  style={{
-                    background: isStreaming || !input.trim() ? 'transparent' : 'var(--accent-cyan)',
-                    border: 'none',
-                    color: isStreaming || !input.trim() ? 'var(--text-muted)' : '#07080c',
-                    cursor: isStreaming || !input.trim() ? 'default' : 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '50%',
-                    flexShrink: 0,
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  {isStreaming ? (
-                    <RefreshCw size={18} className="animate-pulse-slow" color="var(--accent-cyan)" />
-                  ) : (
-                    <Send size={18} strokeWidth={2.2} />
-                  )}
-                </button>
-              </form>
-              <div style={{
-                textAlign: 'center',
-                fontSize: '11px',
-                color: 'var(--text-muted)',
-                marginTop: '10px',
-                letterSpacing: '0.01em',
+            <button
+              type="button"
+              onClick={() => setIsIngestOpen(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '4px 8px',
+                borderRadius: '7px',
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-primary)',
+                fontSize: '13.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                minWidth: 0,
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = 'var(--sidebar-hover)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = 'transparent';
+              }}
+            >
+              <Terminal size={14} strokeWidth={2} color="var(--text-secondary)" />
+              <span style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                maxWidth: '280px',
               }}>
-                RepoMind answers can be cross-referenced with cited repository files.
-              </div>
-            </div>
+                {repoName ? `${repoName} Exploration` : 'RepoMind Studio'}
+              </span>
+              <ChevronDown size={13} color="var(--text-muted)" />
+            </button>
           </div>
-        ) : (
-          <div style={{ paddingBottom: '24px' }}>
-            {messages.map((msg) => (
-              <MessageBubble key={msg.id} message={msg} repoName={repoName || undefined} />
-            ))}
-            <div ref={messagesEndRef} />
-          </div>
-        )}
-      </main>
+        </header>
 
-      {/* Floating Bottom Query Input (shown after first search/message, with Google-like slide-up transition) */}
-      {messages.length > 0 && (
-        <div
-          className="search-container-transition animate-fade-in"
+        {/* Ingest Modal */}
+        <RepoIngestModal
+          isOpen={isIngestOpen}
+          onClose={() => setIsIngestOpen(false)}
+          onSuccess={(newName, newSha, count) => {
+            setRepoName(newName);
+            setCommitSha(newSha);
+            setIndexedPoints(count);
+            setMessages([]);
+            try {
+              localStorage.setItem('coderag_custom_repo', JSON.stringify({
+                repoName: newName,
+                commitSha: newSha,
+                indexedPoints: count
+              }));
+            } catch (_) {}
+          }}
+        />
+
+        {/* Main Workspace Body */}
+        <main style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          {messages.length === 0 ? (
+            <div style={{
+              margin: 'auto',
+              padding: '16px 24px 28px',
+              maxWidth: '820px',
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+            }}>
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}
+              >
+                <HeroCluster />
+
+                <h1 style={{
+                  fontSize: '28px',
+                  fontWeight: 600,
+                  marginBottom: '30px',
+                  letterSpacing: '-0.025em',
+                  color: 'var(--text-primary)',
+                  lineHeight: 1.25,
+                }}>
+                  {repoName ? `What are we exploring in ${repoName}?` : 'What are we exploring today?'}
+                </h1>
+
+                <ExampleChips
+                  onSelect={(prompt) => handleSubmit(prompt)}
+                  disabled={isStreaming}
+                  repoName={repoName}
+                />
+              </motion.div>
+            </div>
+          ) : (
+            <MessageScroller
+              scrollKey={`${messages.length}-${messages[messages.length - 1]?.content.length || 0}-${messages[messages.length - 1]?.agentSteps?.length || 0}`}
+              isStreaming={isStreaming}
+            >
+              {messages.map((msg) => (
+                <MessageBubble
+                  key={msg.id}
+                  message={msg}
+                  repoName={repoName || undefined}
+                  onRegenerate={msg.role === 'assistant' ? () => handleRegenerate(msg.id) : undefined}
+                  disableActions={isStreaming}
+                />
+              ))}
+            </MessageScroller>
+          )}
+        </main>
+
+        {/* Bottom-Anchored Layered Composer (persistent on both empty and active states) */}
+        <div style={{
+          padding: hasStartedChat ? '4px 24px 30px' : '4px 24px 52px',
+          background: 'transparent',
+          flexShrink: 0,
+        }}>
+          <div style={{ maxWidth: '820px', margin: '0 auto' }}>
+            <PromptInput
+              value={input}
+              onChange={setInput}
+              onSubmit={() => handleSubmit()}
+              onStop={handleStopStreaming}
+              onOpenIngest={() => setIsIngestOpen(true)}
+              isStreaming={isStreaming}
+              provider={provider}
+              model={model}
+              onModelChange={(p, m) => {
+                setProvider(p);
+                setModel(m);
+              }}
+              scopeFilter={scopeFilter}
+              onScopeChange={setScopeFilter}
+              hasEnvGroqKey={hasEnvGroqKey}
+              userApiKey={userApiKey}
+              onApiKeyChange={setUserApiKey}
+              repoName={repoName}
+              indexedPoints={indexedPoints}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Slim Right Utility Rail */}
+      <aside
+        aria-label="Workspace tools"
+        style={{
+          width: '48px',
+          minWidth: '48px',
+          height: '100%',
+          background: 'var(--bg-main)',
+          borderLeft: '1px solid var(--border-subtle)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          paddingTop: '12px',
+          gap: '8px',
+          flexShrink: 0,
+        }}
+      >
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
           style={{
-            padding: '12px 24px 20px',
+            width: '30px',
+            height: '30px',
+            borderRadius: '7px',
+            border: 'none',
             background: 'transparent',
-            borderTop: 'none',
+            color: 'var(--text-secondary)',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            transition: 'background-color 0.12s ease, color 0.12s ease',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = 'var(--sidebar-hover)';
+            e.currentTarget.style.color = 'var(--text-primary)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'transparent';
+            e.currentTarget.style.color = 'var(--text-secondary)';
           }}
         >
-          <div style={{ maxWidth: '820px', margin: '0 auto' }}>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSubmit();
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                background: 'var(--input-bg)',
-                border: '1px solid var(--input-border)',
-                borderRadius: '9999px',
-                padding: '6px 10px 6px 12px',
-                gap: '8px',
-                boxShadow: 'var(--input-shadow)',
-                transition: 'border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease',
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = 'var(--accent-cyan)';
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = 'var(--input-border)';
-              }}
-            >
-              {/* Clean Simple '+' Ingest Action Button */}
-              <button
-                type="button"
-                onClick={() => setIsIngestOpen(true)}
-                disabled={isStreaming}
-                title="Ingest new repository (start new session)"
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-secondary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '4px',
-                  cursor: isStreaming ? 'not-allowed' : 'pointer',
-                  flexShrink: 0,
-                  transition: 'color 0.15s ease, transform 0.1s ease',
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.color = 'var(--text-primary)'}
-                onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-secondary)'}
-              >
-                <Plus size={18} strokeWidth={2} />
-              </button>
+          {theme === 'dark' ? <Sun size={15} strokeWidth={1.85} /> : <Moon size={15} strokeWidth={1.85} />}
+        </button>
 
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask RepoMind..."
-                disabled={isStreaming}
-                autoFocus
-                style={{
-                  flex: 1,
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-primary)',
-                  fontSize: '13.5px',
-                  outline: 'none',
-                  padding: '7px 0',
-                  fontFamily: 'var(--font-sans)',
-                }}
-              />
+        <button
+          type="button"
+          onClick={handleNewChat}
+          title="New chat"
+          aria-label="New chat"
+          style={{
+            width: '30px',
+            height: '30px',
+            borderRadius: '7px',
+            border: 'none',
+            background: 'transparent',
+            color: 'var(--text-secondary)',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            transition: 'background-color 0.12s ease, color 0.12s ease',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = 'var(--sidebar-hover)';
+            e.currentTarget.style.color = 'var(--text-primary)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'transparent';
+            e.currentTarget.style.color = 'var(--text-secondary)';
+          }}
+        >
+          <SquarePen size={15} strokeWidth={1.85} />
+        </button>
 
-              {/* Embedded Model Selector with Groq API Key configuration */}
-              <ModelSelector
-                provider={provider}
-                model={model}
-                compact={true}
-                hasEnvGroqKey={hasEnvGroqKey}
-                userApiKey={userApiKey}
-                onApiKeyChange={(k) => setUserApiKey(k)}
-                onChange={(p, m) => {
-                  setProvider(p);
-                  setModel(m);
-                }}
-                disabled={isStreaming}
-              />
+        <button
+          type="button"
+          onClick={() => setIsIngestOpen(true)}
+          title="Ingest or switch repository"
+          aria-label="Ingest or switch repository"
+          style={{
+            width: '30px',
+            height: '30px',
+            borderRadius: '7px',
+            border: 'none',
+            background: 'transparent',
+            color: 'var(--text-secondary)',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            transition: 'background-color 0.12s ease, color 0.12s ease',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = 'var(--sidebar-hover)';
+            e.currentTarget.style.color = 'var(--text-primary)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'transparent';
+            e.currentTarget.style.color = 'var(--text-secondary)';
+          }}
+        >
+          <FolderGit2 size={15} strokeWidth={1.85} />
+        </button>
 
-              <button
-                type="submit"
-                disabled={isStreaming || !input.trim()}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: isStreaming || !input.trim() ? 'var(--text-muted)' : 'var(--accent-cyan)',
-                  cursor: isStreaming || !input.trim() ? 'default' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '6px',
-                  borderRadius: '50%',
-                  transition: 'color 0.15s ease, transform 0.1s ease',
-                }}
-              >
-                {isStreaming ? (
-                  <RefreshCw size={15} className="animate-pulse-slow" color="var(--accent-cyan)" />
-                ) : (
-                  <Send size={15} />
-                )}
-              </button>
-            </form>
-            <div style={{
-              textAlign: 'center',
-              fontSize: '11px',
-              color: 'var(--text-muted)',
-              marginTop: '8px',
-              letterSpacing: '0.01em',
-            }}>
-              RepoMind answers can be cross-referenced with cited repository files.
-            </div>
-          </div>
-        </div>
-      )}
-      </div>
+        <a
+          href="https://github.com/LikhithSP/RepoMind"
+          target="_blank"
+          rel="noreferrer"
+          title="View on GitHub"
+          aria-label="View RepoMind on GitHub"
+          style={{
+            width: '30px',
+            height: '30px',
+            borderRadius: '7px',
+            color: 'var(--text-secondary)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            transition: 'background-color 0.12s ease, color 0.12s ease',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = 'var(--sidebar-hover)';
+            e.currentTarget.style.color = 'var(--text-primary)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'transparent';
+            e.currentTarget.style.color = 'var(--text-secondary)';
+          }}
+        >
+          <Github size={15} strokeWidth={1.85} />
+        </a>
+      </aside>
     </div>
+    </MotionConfig>
   );
 }

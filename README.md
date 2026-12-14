@@ -1,14 +1,16 @@
 # RepoMind  - Agentic RAG for Github Repositories
 
+[![RAG Eval CI](https://github.com/LikhithSP/RepoMind/actions/workflows/eval.yml/badge.svg)](https://github.com/LikhithSP/RepoMind/actions/workflows/eval.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688.svg)](https://fastapi.tiangolo.com)
 [![Qdrant](https://img.shields.io/badge/Qdrant-Vector%20DB-dc2626.svg)](https://qdrant.tech)
 [![Next.js](https://img.shields.io/badge/Next.js-14-black.svg)](https://nextjs.org)
 
 <div align="center">
-  <img src="./preview%201.png" alt="RepoMind Landing Page" width="100%" />
+  <img src="docs/assets/preview-1.png" alt="RepoMind Landing Page" width="100%" />
   <br />
-  <img src="./preview%202.png" alt="RepoMind Grounded Codebase Answer with Citations" width="100%" />
+  <img src="docs/assets/preview-2.png" alt="RepoMind Grounded Codebase Answer with Citations" width="100%" />
 </div>
 
 > **RepoMind** is an agentic, production-grade **Codebase Intelligence & RAG System** engineered for deep codebase exploration, architectural discovery, and grounded technical inquiry.
@@ -75,8 +77,8 @@ RepoMind processes entire codebases into structured semantic chunks using AST pa
 3. **GitHub Issues & Threads (`coderag/ingestion/chunk_issues.py`)**:
    - Indexes open/closed GitHub issues, author discussions, and resolution comments for troubleshooting context.
 4. **Real-time Ingest Modal with Server-Sent Events (SSE)**:
-   - Users can ingest any GitHub repository directly from the frontend UI via the `+` button in the search bar.
-   - Streams live stage progress: `Cloning Repo` → `Parsing AST` → `Building BM25` → `Embedding` → `Storing Vectors` → `Complete`.
+   - Users can ingest any GitHub repository directly from the UI via the **Repositories** menu, header switcher, or composer attachment button.
+   - Streams live stage progress: `Clone` → `AST` → `BM25` → `Embed` → `Qdrant` → `Done`.
 
 ---
 
@@ -103,36 +105,31 @@ Evaluated against a hand-crafted ground truth benchmark (`coderag/eval/qa_datase
 | **Hybrid (BM25 + Dense RRF)** | 90.0% | 80.0% | 22.4 ms | Exact keyword precision combined with semantic similarity |
 | **RepoMind Full (Hybrid + Cross-Encoder Rerank + Guardrail)** | **100.0%** | **100.0%** | 35.8 ms | Re-ranker eliminates false positives; guardrail correctly catches negative queries |
 
+> *Evaluated across 10 ground-truth `psf/requests` Q&A pairs (5 code, 1 doc, 2 issue, 2 negative out-of-scope) using a deterministic mock-LLM CI harness (`eval.yml`) for zero-cost reproducibility; latency reflects retrieval + cross-encoder reranking + mock generation.*
+
 > **Key takeaway for technical interviews:** Dense embeddings alone miss specific function names and variable symbols that are not semantically descriptive. By pairing code-tokenized BM25 with dense vectors using Reciprocal Rank Fusion and cross-encoder re-ranking, we achieve a **40% absolute lift in retrieval hit rate** and **50% lift in citation accuracy**.
 
 ---
 
-## 5. Dev-Tool Frontend UI & Experience
+## 5. Studio Frontend UI & Agent Experience
 
-RepoMind features a sleek, developer-centric interface built with **Next.js 14** and modern **Glassmorphic UI**:
+RepoMind features a clean, Notion-inspired developer workspace built with **Next.js 14**, **React**, and **Motion** (`motion/react`):
 
-- **Dynamic Groq API Key Management**:
-  - Connect your own Groq API key directly via the UI modal with secure browser storage.
-  - Automatic backend detection of server-level `GROQ_API_KEY` in `.env` with seamless client-side override.
-  - Enables blazing-fast inference using models like `qwen/qwen3.8-27b` and `llama-3.3-70b-versatile`.
-- **Collapsible Chat Session History Sidebar**:
-  - Google Sans typography and modern rounded session pills.
-  - Full multi-session persistence backed by browser `localStorage`.
-  - Create new sessions, switch seamlessly between previous conversations, delete specific chats, or clear history.
-- **Top Navigation Bar & Action Controls**:
-  - Dedicated **"+ Ingest Repo"** action button right in the topbar for zero-friction repository onboarding.
-  - Smart conditional controls: the topbar "New Chat" button automatically hides when the sidebar is open to eliminate visual clutter.
-  - Live active repository badge showing repository name, commit SHA, and total indexed chunks.
-- **Adaptive Ambient Sci-Fi Mesh**:
-  - Dynamic cyber-mesh wireframe background on the landing page that automatically transitions to an ultra-clean, distraction-free solid dark slate background once chatting starts.
-  - Glassmorphic modal overlays without harsh box-shadow artifacts or murky cutouts.
-- **Expanded Google-Style Search Experience**:
-  - Large, prominent central search input (`maxWidth: 780px`) on the home screen with "Ask RepoMind..." placeholder.
-  - Automatically transitions to a compact conversational dock once a conversation begins.
-- **Model Selector**: Switch effortlessly between Groq, OpenAI (GPT-4o Mini), Anthropic (Claude 3.5 Haiku), and Offline Local Assistant.
-- **Live Pipeline Trace**: Inspect router classification intent, candidate retrieval counts, reranker confidence scores, and latency for every query.
-- **Interactive Citations**: Clickable source cards with syntax-highlighted code snippets and deep links to GitHub file lines.
-- **Theme Support**: Seamless toggle between sleek dark mode and high-contrast light mode.
+- **Studio Workspace & Adaptive Themes**:
+  - Matte light and dark themes (`#FFFFFF` / `#18181B`) with subtle hairline borders, `Inter` + `JetBrains Mono` typography, and a slim right-side utility rail.
+  - Overlapping pastel hero badge cluster and starter prompt cards for quick repository exploration.
+- **Collapsible Workspace Sidebar**:
+  - Filterable chat history (`Recents`), active repository indicator (`Projects`), live indexed chunk counter, and multi-session persistence backed by `localStorage`.
+- **Live Agent Activity Stream**:
+  - Real-time SSE `agent_step` timeline displaying query routing, hybrid retrieval, cross-encoder reranking, and guardrail verification (`Checked N sources · Xms`), collapsible once generation finishes.
+- **Layered Prompt Composer**:
+  - Auto-growing textarea (`field-sizing: content` with fallback) and IME-safe `Enter` submission, paired with a tucked repository context bar (`AST · BM25 · Qdrant`).
+  - Built-in **Retrieval Scope** toggle (`Auto` / `Code` / `Docs`) mapped to `filter_type`, plus **Stop** cancellation (`AbortController`) and **Copy** / **Retry** response actions.
+- **Model Selector & Dynamic Groq API Key Management**:
+  - Switch between Groq models (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `allam-2-7b`) and the offline deterministic assistant (`mock-code-expert`), with backend support for OpenAI and Anthropic.
+  - Automatic detection of server-level `GROQ_API_KEY` in `.env` with optional client-side override stored in browser `localStorage`.
+- **Structured Markdown & Interactive Citations**:
+  - Full GitHub-Flavored Markdown (`remark-gfm`) tables, language-tagged code blocks with copy buttons, clickable `[1]` citation pills, and expandable source snippets linked to GitHub line ranges.
 
 ---
 
@@ -141,7 +138,7 @@ RepoMind features a sleek, developer-centric interface built with **Next.js 14**
 The FastAPI backend exposes the following REST and SSE endpoints:
 
 - `GET /health`: Returns service health status, connected vector database status, active repository name, commit SHA, indexed chunk count, and `has_groq_key` detection.
-- `POST /query`: SSE streaming endpoint. Accepts `query`, `history`, `model`, and optional client-provided `api_key`. Streams token-by-token LLM responses, followed by retrieved source snippets and pipeline trace metadata upon completion.
+- `POST /query`: SSE streaming endpoint. Accepts `query`, `provider`, `model`, `filter_type`, `top_k`, and optional client-provided `api_key`. Streams live `agent_step`, `status`, token-by-token `token`, and final `done` events with retrieved sources and trace metadata.
 - `POST /retrieve`: Raw retrieval endpoint returning hybrid RRF and cross-encoder ranked candidate chunks without triggering LLM generation.
 - `POST /reindex`: SSE streaming endpoint for on-demand repository cloning, AST chunking, embedding, and indexing.
 
@@ -184,7 +181,10 @@ docker compose up --build
 # Run unit & integration test suite
 pytest tests/ -v
 
-# Run the comparative evaluation benchmark
+# Run workspace ingestion + comparative evaluation benchmark
+python scripts/run_benchmark.py
+
+# Or run evaluation against currently indexed store
 python -m coderag.eval.run_eval
 ```
 

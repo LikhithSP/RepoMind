@@ -1,102 +1,107 @@
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
-:root {
-  /* Default Dark Mode (Zinc / Slate Deep Theme) */
-  --bg-main: #090a0f;
-  --bg-surface: #0f1219;
-  --bg-card: #151923;
-  --bg-card-hover: #1c2230;
-  --bg-muted: #1e2433;
-  --border-color: rgba(255, 255, 255, 0.08);
-  --border-subtle: rgba(255, 255, 255, 0.04);
-  --border-focus: rgba(56, 189, 248, 0.4);
-  
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  
-  --accent-cyan: #38bdf8;
-  --accent-cyan-subtle: rgba(56, 189, 248, 0.1);
-  --accent-cyan-glow: rgba(56, 189, 248, 0.2);
+:root,
+[data-theme="light"] {
+  /* Crisp Studio Light Palette (Default) */
+  --bg-main: #ffffff;
+  --bg-surface: #f8f9f8;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f5f6f5;
+  --bg-muted: #efefed;
+  --tray-bg: #ededeb;
+  --border-color: rgba(15, 23, 42, 0.08);
+  --border-subtle: rgba(15, 23, 42, 0.06);
+  --border-focus: rgba(13, 148, 136, 0.45);
+
+  --text-primary: #1c1d1f;
+  --text-secondary: #5c5e63;
+  --text-muted: #8e9096;
+
+  --accent-cyan: #0d9488;
+  --accent-cyan-subtle: rgba(13, 148, 136, 0.1);
+  --accent-cyan-glow: rgba(13, 148, 136, 0.12);
   --accent-emerald: #10b981;
-  --accent-emerald-subtle: rgba(16, 185, 129, 0.12);
-  --accent-amber: #f59e0b;
-  --accent-rose: #f43f5e;
-  --accent-indigo: #818cf8;
-  
-  --code-bg: #07080c;
-  --glass-bg: rgba(15, 18, 25, 0.75);
-  --input-bg: #151923;
-  --input-border: rgba(255, 255, 255, 0.12);
-  --input-shadow: 0 4px 24px -2px rgba(0, 0, 0, 0.6);
-  --user-bubble-bg: #1c212c;
-  --user-bubble-border: rgba(255, 255, 255, 0.08);
-  
+  --accent-emerald-subtle: rgba(16, 185, 129, 0.1);
+  --accent-amber: #d97706;
+  --accent-rose: #e11d48;
+  --accent-indigo: #7c3aed;
+
+  --code-bg: #f7f7f6;
+  --glass-bg: #ffffff;
+  --input-bg: #ffffff;
+  --input-border: rgba(15, 23, 42, 0.08);
+  --input-shadow: 0 8px 28px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --card-shadow: 0 2px 10px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --user-bubble-bg: #f3f4f3;
+  --user-bubble-border: rgba(15, 23, 42, 0.07);
+
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
-  --radius-xl: 18px;
-  
-  --sidebar-bg: #0b0e14;
-  --sidebar-hover: rgba(255, 255, 255, 0.05);
-  --sidebar-active: rgba(255, 255, 255, 0.1);
-  --sidebar-border: rgba(255, 255, 255, 0.06);
-  --sidebar-text: #e3e3e3;
-  --sidebar-muted: #c4c7c5;
-  --sidebar-faint: #8e918f;
+  --radius-xl: 16px;
 
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  --font-google: 'Google Sans', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --sidebar-bg: linear-gradient(180deg, #eff4f2 0%, #edf2f3 50%, #f3f3ef 100%);
+  --sidebar-hover: rgba(15, 23, 42, 0.045);
+  --sidebar-active: rgba(15, 23, 42, 0.075);
+  --sidebar-border: rgba(15, 23, 42, 0.07);
+  --sidebar-text: #1c1d1f;
+  --sidebar-muted: #52555a;
+  --sidebar-faint: #8b8e94;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-google: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.2);
-  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 12px 30px -4px rgba(0, 0, 0, 0.5);
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 12px 30px rgba(15, 23, 42, 0.1);
 }
 
-/* Light Theme Variables */
-[data-theme="light"] {
-  --bg-main: #f8fafc;
-  --bg-surface: #ffffff;
-  --bg-card: #f1f5f9;
-  --bg-card-hover: #e2e8f0;
-  --bg-muted: #e2e8f0;
-  --border-color: rgba(15, 23, 42, 0.08);
-  --border-subtle: rgba(15, 23, 42, 0.04);
-  --border-focus: rgba(2, 132, 199, 0.4);
-  
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
-  
-  --accent-cyan: #0284c7;
-  --accent-cyan-subtle: rgba(2, 132, 199, 0.1);
-  --accent-cyan-glow: rgba(2, 132, 199, 0.2);
-  --accent-emerald: #059669;
-  --accent-emerald-subtle: rgba(5, 150, 105, 0.1);
-  --accent-amber: #d97706;
-  --accent-rose: #e11d48;
-  --accent-indigo: #6366f1;
-  
-  --code-bg: #f8fafc;
-  --glass-bg: rgba(255, 255, 255, 0.85);
-  --input-bg: #ffffff;
-  --input-border: rgba(0, 0, 0, 0.1);
-  --input-shadow: 0 2px 8px -1px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
-  --user-bubble-bg: #f1f5f9;
-  --user-bubble-border: rgba(15, 23, 42, 0.1);
-  
-  --sidebar-bg: #f8fafd;
-  --sidebar-hover: rgba(0, 0, 0, 0.05);
-  --sidebar-active: #e3e3e3;
-  --sidebar-border: rgba(0, 0, 0, 0.06);
-  --sidebar-text: #1f1f1f;
-  --sidebar-muted: #444746;
-  --sidebar-faint: #727775;
+/* Crisp Studio Dark Mode */
+[data-theme="dark"] {
+  --bg-main: #18181b;
+  --bg-surface: #1f2024;
+  --bg-card: #222328;
+  --bg-card-hover: #2a2b31;
+  --bg-muted: #2d2e34;
+  --tray-bg: #26272c;
+  --border-color: rgba(255, 255, 255, 0.09);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-focus: rgba(45, 212, 191, 0.45);
 
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.08);
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+
+  --accent-cyan: #2dd4bf;
+  --accent-cyan-subtle: rgba(45, 212, 191, 0.11);
+  --accent-cyan-glow: rgba(45, 212, 191, 0.12);
+  --accent-emerald: #10b981;
+  --accent-emerald-subtle: rgba(16, 185, 129, 0.14);
+  --accent-amber: #f59e0b;
+  --accent-rose: #f43f5e;
+  --accent-indigo: #a78bfa;
+
+  --code-bg: #1c1d21;
+  --glass-bg: #18181b;
+  --input-bg: #222328;
+  --input-border: rgba(255, 255, 255, 0.1);
+  --input-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --user-bubble-bg: #27272c;
+  --user-bubble-border: rgba(255, 255, 255, 0.08);
+
+  --sidebar-bg: linear-gradient(180deg, #1b1d1e 0%, #191a1d 100%);
+  --sidebar-hover: rgba(255, 255, 255, 0.055);
+  --sidebar-active: rgba(255, 255, 255, 0.09);
+  --sidebar-border: rgba(255, 255, 255, 0.07);
+  --sidebar-text: #f4f4f5;
+  --sidebar-muted: #a1a1aa;
+  --sidebar-faint: #71717a;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 30px rgba(0, 0, 0, 0.45);
 }
 
 * {
@@ -105,7 +110,6 @@
   padding: 0;
 }
 
-/* Body & App Background */
 body {
   background-color: var(--bg-main);
   color: var(--text-primary);
@@ -115,37 +119,13 @@ body {
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
   overflow: hidden;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-/* Dynamic Sci-Fi Mesh & Glow Background (Hero / Landing state) */
-.ambient-bg {
+.ambient-bg,
+.ambient-bg.chat-active {
   position: relative;
   background-color: var(--bg-main);
-  background-image: 
-    radial-gradient(circle 800px at 50% 50%, rgba(9, 10, 15, 0.4) 0%, rgba(9, 10, 15, 0.85) 100%),
-    url('/bg-mesh.jpg');
-  background-size: cover;
-  background-position: center center;
-  background-repeat: no-repeat;
-  background-attachment: fixed;
-  transition: background 0.3s ease;
-}
-
-/* While actively chatting: clean solid dark background with zero distracting background image */
-.ambient-bg.chat-active {
-  background-image: radial-gradient(circle 800px at 50% 15%, rgba(24, 58, 140, 0.15) 0%, rgba(9, 10, 15, 0) 70%);
-  background-color: var(--bg-main);
-}
-
-[data-theme="light"] .ambient-bg {
-  background-color: #f8fafc;
-  background-image: 
-    radial-gradient(circle 800px at 50% 50%, rgba(186, 230, 253, 0.45) 0%, rgba(224, 242, 254, 0.25) 38%, rgba(248, 250, 252, 0) 72%);
-}
-
-[data-theme="light"] .ambient-bg.chat-active {
-  background-image: radial-gradient(circle 800px at 50% 15%, rgba(186, 230, 253, 0.35) 0%, rgba(248, 250, 252, 0) 70%);
 }
 
 a {
@@ -155,13 +135,12 @@ a {
 }
 
 a:hover {
-  text-decoration: none;
+  text-decoration: underline;
 }
 
-/* Custom Scrollbars */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -174,16 +153,12 @@ a:hover {
   background: var(--text-muted);
 }
 
-/* Glass & Glow Utility Classes */
 .glass-panel {
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  transition: background-color 0.2s ease, border-color 0.2s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-/* Code & Markdown Styles */
 pre {
   background: var(--code-bg);
   border: 1px solid var(--border-color);
@@ -197,9 +172,9 @@ pre {
 
 code {
   font-family: var(--font-mono);
-  font-size: 0.9em;
-  color: var(--accent-cyan);
-  background: var(--accent-cyan-subtle);
+  font-size: 0.875em;
+  color: var(--text-primary);
+  background: var(--bg-muted);
   padding: 2px 5px;
   border-radius: 4px;
 }
@@ -211,26 +186,113 @@ pre code {
   border-radius: 0;
 }
 
-/* Animations */
-@keyframes pulseGlow {
-  0%, 100% { opacity: 0.5; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.05); }
+.prompt-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  max-width: 800px;
 }
 
-.animate-pulse-slow {
-  animation: pulseGlow 2.5s infinite ease-in-out;
+@media (max-width: 760px) {
+  .prompt-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+@keyframes agentShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes agentSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-.animate-fade-in {
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.agent-shimmer-text {
+  color: var(--text-primary);
 }
 
-/* Smooth Google-style search bar layout motion */
-.search-container-transition {
-  transition: all 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+@media (prefers-reduced-motion: no-preference) {
+  .animate-pulse-slow {
+    animation: pulseGlow 1.6s infinite ease-in-out;
+  }
+
+  .animate-fade-in {
+    animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .agent-spin {
+    animation: agentSpin 0.9s linear infinite;
+  }
+
+  .agent-shimmer-text {
+    background: linear-gradient(
+      90deg,
+      var(--text-secondary) 0%,
+      var(--text-primary) 50%,
+      var(--text-secondary) 100%
+    );
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: agentShimmer 2s linear infinite;
+  }
+}
+
+.prompt-textarea {
+  width: 100%;
+  height: auto;
+  min-block-size: 1.5lh;
+  max-block-size: 8lh;
+  field-sizing: content;
+  resize: none;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  line-height: 1.55;
+  overflow-y: auto;
+}
+
+.prompt-textarea::placeholder {
+  color: var(--text-muted);
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.prompt-textarea:focus-visible {
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
