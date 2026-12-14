@@ -14,9 +14,9 @@ interface ModelSelectorProps {
 
 const GROQ_MODELS = [
   { provider: 'groq', model: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B', tag: 'Fast' },
-  { provider: 'groq', model: 'qwen/qwen3.6-27b', label: 'Qwen 3.6 27B', tag: 'Balanced' },
-  { provider: 'groq', model: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B', tag: 'Versatile' },
-  { provider: 'groq', model: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B', tag: 'Instant' },
+  { provider: 'groq', model: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B', tag: 'Flagship' },
+  { provider: 'groq', model: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B', tag: 'Balanced' },
+  { provider: 'groq', model: 'allam-2-7b', label: 'ALLaM 2 7B', tag: 'Compact' },
   { provider: 'mock', model: 'mock-code-expert', label: 'Offline Assistant', tag: 'Local/Free' },
 ];
 
@@ -69,35 +69,28 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
 
   return (
     <>
-      <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+      <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
         
-        {/* Model Dropdown Pill */}
+        {/* Clean Notion-style Ghost Model Selector */}
         <div style={{
-          display: 'flex',
+          position: 'relative',
+          display: 'inline-flex',
           alignItems: 'center',
           gap: '6px',
           padding: compact ? '4px 8px' : '5px 10px',
-          background: compact ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.03)',
-          border: '1px solid var(--border-color)',
-          borderRadius: compact ? '999px' : 'var(--radius-sm)',
-          transition: 'all 0.15s ease',
+          background: 'transparent',
+          border: 'none',
+          borderRadius: '6px',
+          transition: 'background-color 0.12s ease',
           cursor: disabled ? 'not-allowed' : 'pointer',
-        }}>
-          {/* Status Indicator (Green if env or user key is set, Amber if none) */}
-          <div 
-            title={hasActiveKey ? "Groq API ready" : "No Groq API Key set - click key icon"}
-            style={{
-              width: '6px',
-              height: '6px',
-              borderRadius: '50%',
-              background: hasActiveKey ? 'var(--accent-emerald)' : 'var(--accent-amber)',
-              boxShadow: hasActiveKey ? '0 0 8px var(--accent-emerald)' : '0 0 8px var(--accent-amber)',
-              flexShrink: 0,
-            }} 
-          />
-          
-          <Cpu size={13} color="var(--text-muted)" style={{ flexShrink: 0 }} />
-
+        }}
+        onMouseEnter={(e) => {
+          if (!disabled) e.currentTarget.style.background = 'var(--sidebar-hover)';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'transparent';
+        }}
+        >
           <select
             value={`${provider}:${model}`}
             disabled={disabled}
@@ -108,8 +101,8 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
             style={{
               background: 'transparent',
               border: 'none',
-              color: 'var(--text-primary)',
-              fontSize: '12px',
+              color: 'var(--text-secondary)',
+              fontSize: '12.5px',
               fontWeight: 500,
               fontFamily: 'var(--font-sans)',
               cursor: disabled ? 'not-allowed' : 'pointer',
@@ -124,38 +117,41 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                 value={`${item.provider}:${item.model}`}
                 style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
               >
-                {item.label} · {item.tag}
+                {item.label}
               </option>
             ))}
           </select>
-          <ChevronDown size={11} color="var(--text-muted)" style={{ position: 'absolute', right: '32px', pointerEvents: 'none' }} />
+          <ChevronDown size={12} color="var(--text-muted)" style={{ position: 'absolute', right: '6px', pointerEvents: 'none' }} />
         </div>
 
-        {/* API Key Modal Trigger Icon */}
+        {/* Quiet Key Icon */}
         <button
           type="button"
           onClick={() => setIsModalOpen(true)}
-          title={hasActiveKey ? "Configure Groq API Key (Active)" : "Set Groq API Key"}
+          title={hasActiveKey ? "Groq API Key active" : "Set Groq API Key"}
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '5px 7px',
-            background: hasActiveKey ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.1)',
-            border: hasActiveKey ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(245, 158, 11, 0.3)',
-            borderRadius: '999px',
-            color: hasActiveKey ? 'var(--accent-emerald)' : 'var(--accent-amber)',
+            width: '24px',
+            height: '24px',
+            background: 'transparent',
+            border: 'none',
+            borderRadius: '6px',
+            color: hasActiveKey ? 'var(--text-muted)' : 'var(--accent-amber)',
             cursor: 'pointer',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.12s ease, color 0.12s ease',
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'scale(1.05)';
+            e.currentTarget.style.background = 'var(--sidebar-hover)';
+            e.currentTarget.style.color = hasActiveKey ? 'var(--text-primary)' : 'var(--accent-amber)';
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'scale(1)';
+            e.currentTarget.style.background = 'transparent';
+            e.currentTarget.style.color = hasActiveKey ? 'var(--text-muted)' : 'var(--accent-amber)';
           }}
         >
-          <Key size={12} strokeWidth={2.2} />
+          <Key size={13} strokeWidth={1.9} />
         </button>
       </div>
 
@@ -177,16 +173,14 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
             onClick={(e) => e.stopPropagation()}
             style={{
               width: '100%',
-              maxWidth: '460px',
-              background: 'rgba(15, 18, 25, 0.96)',
-              backdropFilter: 'blur(20px)',
-              WebkitBackdropFilter: 'blur(20px)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: 'var(--radius-lg)',
-              padding: '24px',
-              boxShadow: '0 24px 60px -8px rgba(0, 0, 0, 0.8), 0 0 1px 1px rgba(255, 255, 255, 0.05)',
+              maxWidth: '440px',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '12px',
+              padding: '22px',
+              boxShadow: 'var(--shadow-lg)',
               position: 'relative',
-              animation: 'fadeIn 0.2s ease',
+              animation: 'fadeIn 0.16s ease',
             }}
           >
             {/* Header */}
@@ -196,8 +190,8 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                   width: '32px',
                   height: '32px',
                   borderRadius: 'var(--radius-sm)',
-                  background: 'rgba(56, 189, 248, 0.1)',
-                  border: '1px solid var(--accent-cyan-subtle)',
+                  background: 'var(--accent-cyan-subtle)',
+                  border: '1px solid var(--border-focus)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',

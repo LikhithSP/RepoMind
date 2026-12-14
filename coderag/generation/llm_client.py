@@ -53,11 +53,19 @@ class LLMClient:
             chunks.append(token)
         return "".join(chunks)
 
+    GROQ_MODEL_ALIASES = {
+        "llama-3.1-8b-instant": "qwen/qwen3.8-27b",
+        "llama-3.3-70b-versatile": "qwen/qwen3.8-27b",
+        "qwen/qwen3.6-27b": "qwen/qwen3.8-27b",
+    }
+
     async def _stream_groq(self, prompt: str, system_prompt: str, temperature: float, api_key: Optional[str] = None) -> AsyncGenerator[str, None]:
         from groq import AsyncGroq
         effective_key = api_key or self.api_key or settings.GROQ_API_KEY
         client = AsyncGroq(api_key=effective_key)
-        model_name = self.model if self.model else "qwen/qwen3.8-27b"
+        raw_model = self.model if self.model else settings.DEFAULT_MODEL
+        model_name = self.GROQ_MODEL_ALIASES.get(raw_model, raw_model)
+        max_tokens = 1024 if model_name == "allam-2-7b" else 2048
         stream = await client.chat.completions.create(
             model=model_name,
             messages=[
@@ -65,7 +73,7 @@ class LLMClient:
                 {"role": "user", "content": prompt}
             ],
             temperature=temperature,
-            max_tokens=600,
+            max_tokens=max_tokens,
             stream=True
         )
         async for chunk in stream:

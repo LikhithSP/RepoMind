@@ -33,6 +33,7 @@ MD Files
 node_modules/
 .next/
 out/
+*.tsbuildinfo
 
 # IDE & OS
 .vscode/

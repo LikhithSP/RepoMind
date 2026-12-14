@@ -22,6 +22,7 @@ from coderag.api.schemas import (
     HealthResponse
 )
 from coderag.storage.qdrant_store import QdrantStore
+from coderag.retrieval.dense_search import get_embedding_service
 from coderag.retrieval.bm25_search import get_bm25_index
 from coderag.retrieval.hybrid_search import HybridRetriever
 from coderag.retrieval.reranker import get_reranker
@@ -160,53 +161,127 @@ async def query_endpoint(req: QueryRequest):
     # Run CPU retrieval and reranking in thread pool to prevent blocking event loop
     loop = asyncio.get_running_loop()
 
-    # Step 1: Agentic Routing
-    routed = router.classify(req.query)
-    filter_type = req.filter_type or (routed["intent"] if routed["intent"] != "mixed" else None)
-    tracer.log_step("routing", routed)
-
-    # Step 2 & 3: Hybrid Retrieval and Reranking offloaded to thread
-    def _retrieve_and_rerank():
-        h_res = retriever.retrieve(req.query, limit=settings.RETRIEVAL_TOP_K, filter_type=filter_type)
-        r_chunks = reranker.rerank(req.query, h_res["results"], top_k=req.top_k or settings.RERANK_TOP_K)
-        return h_res, r_chunks
-
-    hybrid_res, reranked_chunks = await loop.run_in_executor(None, _retrieve_and_rerank)
-    tracer.log_step("hybrid_retrieval", {
-        "dense_count": hybrid_res["dense_count"],
-        "bm25_count": hybrid_res["bm25_count"],
-        "total_fused": len(hybrid_res["results"])
-    })
-    tracer.log_step("reranking", {"top_k": len(reranked_chunks)})
-
-    # Step 4: Guardrail Confidence Evaluation
-    guardrail_passed, guardrail_reason = check_retrieval_guardrail(reranked_chunks)
-    tracer.log_step("guardrail", {"passed": guardrail_passed, "reason": guardrail_reason})
-
-    # Format Source Chunks for client
-    formatted_sources = []
-    for c in reranked_chunks:
-        p = c.get("payload", {})
-        formatted_sources.append({
-            "file_path": p.get("file_path", "unknown"),
-            "start_line": p.get("start_line", 1),
-            "end_line": p.get("end_line", 1),
-            "type": p.get("type", "code"),
-            "symbol_name": p.get("symbol_name"),
-            "heading_path": p.get("heading_path"),
-            "text": p.get("text", ""),
-            "rerank_score": round(c.get("rerank_score", 0.0), 3),
-            "rrf_score": round(c.get("rrf_score", 0.0), 4),
-            "url": p.get("url")
-        })
-
     async def event_generator() -> AsyncGenerator[Dict[str, str], None]:
         full_answer = []
+
+        # Step 1: Agentic Routing
+        t_route = time.time()
+        yield {
+            "event": "agent_step",
+            "data": json.dumps({
+                "id": "routing",
+                "status": "running",
+                "label": "Routing query intent",
+                "detail": "Classifying scope across code, docs, and issues"
+            })
+        }
+        routed = router.classify(req.query)
+        filter_type = req.filter_type or (routed["intent"] if routed["intent"] != "mixed" else None)
+        tracer.log_step("routing", routed)
+        yield {
+            "event": "agent_step",
+            "data": json.dumps({
+                "id": "routing",
+                "status": "done",
+                "label": f"Routed to {routed['intent'].upper()} scope",
+                "detail": routed["reason"],
+                "duration_ms": round((time.time() - t_route) * 1000, 1)
+            })
+        }
+
+        # Step 2: Hybrid Retrieval (Dense BGE + Sparse BM25 + RRF)
+        t_ret = time.time()
+        yield {
+            "event": "agent_step",
+            "data": json.dumps({
+                "id": "retrieval",
+                "status": "running",
+                "label": "Searching codebase index",
+                "detail": "Running BGE vector search + code-aware BM25 with RRF"
+            })
+        }
+        hybrid_res = await loop.run_in_executor(
+            None,
+            lambda: retriever.retrieve(req.query, limit=settings.RETRIEVAL_TOP_K, filter_type=filter_type)
+        )
+        tracer.log_step("hybrid_retrieval", {
+            "dense_count": hybrid_res["dense_count"],
+            "bm25_count": hybrid_res["bm25_count"],
+            "total_fused": len(hybrid_res["results"])
+        })
+        yield {
+            "event": "agent_step",
+            "data": json.dumps({
+                "id": "retrieval",
+                "status": "done",
+                "label": f"Retrieved {len(hybrid_res['results'])} hybrid candidates",
+                "detail": f"{hybrid_res['dense_count']} dense + {hybrid_res['bm25_count']} BM25 fused via RRF",
+                "duration_ms": round((time.time() - t_ret) * 1000, 1)
+            })
+        }
+
+        # Step 3: Cross-Encoder Reranking
+        t_rerank = time.time()
+        yield {
+            "event": "agent_step",
+            "data": json.dumps({
+                "id": "reranking",
+                "status": "running",
+                "label": "Reranking top candidates",
+                "detail": "Scoring relevance with cross-encoder/ms-marco-MiniLM-L-6-v2"
+            })
+        }
+        reranked_chunks = await loop.run_in_executor(
+            None,
+            lambda: reranker.rerank(req.query, hybrid_res["results"], top_k=req.top_k or settings.RERANK_TOP_K)
+        )
+        tracer.log_step("reranking", {"top_k": len(reranked_chunks)})
+        top_score = round(reranked_chunks[0].get("rerank_score", 0.0), 2) if reranked_chunks else None
+        yield {
+            "event": "agent_step",
+            "data": json.dumps({
+                "id": "reranking",
+                "status": "done",
+                "label": f"Selected top {len(reranked_chunks)} chunks",
+                "detail": f"Top cross-encoder score: {top_score}" if top_score is not None else "No chunks scored",
+                "duration_ms": round((time.time() - t_rerank) * 1000, 1)
+            })
+        }
+
+        # Step 4: Guardrail Confidence Evaluation
+        guardrail_passed, guardrail_reason = check_retrieval_guardrail(reranked_chunks)
+        tracer.log_step("guardrail", {"passed": guardrail_passed, "reason": guardrail_reason})
+        yield {
+            "event": "agent_step",
+            "data": json.dumps({
+                "id": "guardrail",
+                "status": "done" if guardrail_passed else "error",
+                "label": "Grounding verified" if guardrail_passed else "Guardrail flagged low confidence",
+                "detail": guardrail_reason
+            })
+        }
+
+        # Format Source Chunks for client
+        formatted_sources = []
+        for c in reranked_chunks:
+            p = c.get("payload", {})
+            formatted_sources.append({
+                "file_path": p.get("file_path", "unknown"),
+                "start_line": p.get("start_line", 1),
+                "end_line": p.get("end_line", 1),
+                "type": p.get("type", "code"),
+                "symbol_name": p.get("symbol_name"),
+                "heading_path": p.get("heading_path"),
+                "text": p.get("text", ""),
+                "rerank_score": round(c.get("rerank_score", 0.0), 3),
+                "rrf_score": round(c.get("rrf_score", 0.0), 4),
+                "url": p.get("url")
+            })
 
         # Send initial progress state
         yield {
             "event": "status",
-            "data": json.dumps({"status": "generating", "intent": routed["intent"]})
+            "data": json.dumps({"status": "generating", "intent": routed["intent"], "sources": formatted_sources})
         }
 
         if not guardrail_passed:

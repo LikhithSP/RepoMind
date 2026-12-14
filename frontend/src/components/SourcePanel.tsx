@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ExternalLink, Code2, FileText, AlertCircle, Copy, Check, ChevronDown, ChevronUp, BookOpen, Layers } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { ExternalLink, Code2, FileText, AlertCircle, Copy, Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { SourceChunk } from '../lib/types';
 
 interface SourceSnippetProps {
@@ -140,28 +141,21 @@ export const SourcePanel: React.FC<SourcePanelProps> = ({ sources, repoName }) =
   };
 
   return (
-    <div style={{ marginTop: '16px' }}>
-      {/* Sleek Minimalist Label */}
+    <div style={{ marginTop: '14px' }}>
       <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '6px',
-        marginBottom: '8px',
-        fontSize: '11px',
-        fontWeight: 600,
+        marginBottom: '6px',
+        fontSize: '11.5px',
+        fontWeight: 500,
         color: 'var(--text-muted)',
-        letterSpacing: '0.04em',
-        textTransform: 'uppercase',
       }}>
-        <BookOpen size={12} color="var(--accent-cyan)" />
-        <span>Sources ({sources.length})</span>
+        Sources ({sources.length})
       </div>
 
-      {/* Perplexity/Google-style horizontal card badges */}
+      {/* Notion-style compact source chips */}
       <div style={{
         display: 'flex',
         flexWrap: 'wrap',
-        gap: '8px',
+        gap: '6px',
         alignItems: 'center',
       }}>
         {sources.map((s, idx) => {
@@ -170,43 +164,37 @@ export const SourcePanel: React.FC<SourcePanelProps> = ({ sources, repoName }) =
           return (
             <button
               key={idx}
+              type="button"
               onClick={() => toggleSnippet(idx)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '7px',
-                padding: '5px 12px',
-                borderRadius: '999px',
-                background: isSelected ? 'var(--accent-cyan-subtle)' : 'var(--bg-card)',
-                border: isSelected ? '1px solid var(--accent-cyan)' : '1px solid var(--border-color)',
-                color: isSelected ? 'var(--accent-cyan)' : 'var(--text-primary)',
+                gap: '6px',
+                padding: '4px 9px',
+                borderRadius: '6px',
+                background: isSelected ? 'var(--sidebar-active)' : 'var(--bg-surface)',
+                border: `1px solid ${isSelected ? 'var(--border-focus)' : 'var(--border-color)'}`,
+                color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
                 fontSize: '12px',
                 fontFamily: 'var(--font-sans)',
                 fontWeight: 500,
                 cursor: 'pointer',
-                transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                boxShadow: isSelected ? '0 0 12px var(--accent-cyan-glow)' : 'var(--shadow-sm)',
+                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease',
               }}
               title={`${s.file_path} (Lines ${s.start_line}-${s.end_line})`}
             >
               <span style={{
                 fontSize: '10.5px',
-                fontWeight: 700,
                 fontFamily: 'var(--font-mono)',
-                color: isSelected ? 'var(--accent-cyan)' : 'var(--text-muted)',
+                color: 'var(--text-muted)',
               }}>
                 {idx + 1}
               </span>
-              <span style={{
-                display: 'flex',
-                alignItems: 'center',
-                opacity: 0.85,
-              }}>
+              <span style={{ display: 'flex', alignItems: 'center', color: 'var(--text-muted)' }}>
                 {getTypeIcon(s.type)}
               </span>
               <span style={{
-                fontWeight: 500,
-                maxWidth: '180px',
+                maxWidth: '170px',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
@@ -221,7 +209,7 @@ export const SourcePanel: React.FC<SourcePanelProps> = ({ sources, repoName }) =
                 L{s.start_line}
               </span>
               {isSelected ? (
-                <ChevronUp size={12} color="var(--accent-cyan)" />
+                <ChevronUp size={12} color="var(--text-muted)" />
               ) : (
                 <ChevronDown size={12} color="var(--text-muted)" />
               )}
@@ -231,13 +219,24 @@ export const SourcePanel: React.FC<SourcePanelProps> = ({ sources, repoName }) =
       </div>
 
       {/* Expanded Snippet Inspector */}
-      {selectedIdx !== null && sources[selectedIdx] && (
-        <SourceSnippet
-          chunk={sources[selectedIdx]}
-          repoName={repoName}
-          sourceIndex={selectedIdx + 1}
-        />
-      )}
+      <AnimatePresence initial={false}>
+        {selectedIdx !== null && sources[selectedIdx] && (
+          <motion.div
+            key={selectedIdx}
+            initial={{ opacity: 0, height: 0, y: -4 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -4 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            style={{ overflow: 'hidden' }}
+          >
+            <SourceSnippet
+              chunk={sources[selectedIdx]}
+              repoName={repoName}
+              sourceIndex={selectedIdx + 1}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
